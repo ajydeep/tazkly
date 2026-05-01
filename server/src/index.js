@@ -13,12 +13,29 @@ dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+const allowedOrigins = (process.env.CLIENT_URLS || process.env.CLIENT_URL || 'http://localhost:5173')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 
 // Middleware
 app.use(express.json());
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    origin: (origin, callback) => {
+      // Allow server-to-server requests and local frontend ports during development.
+      if (!origin) return callback(null, true);
+
+      const isConfiguredOrigin = allowedOrigins.includes(origin);
+      const isLocalDevOrigin =
+        process.env.NODE_ENV !== 'production' && /^http:\/\/localhost:\d+$/.test(origin);
+
+      if (isConfiguredOrigin || isLocalDevOrigin) {
+        return callback(null, true);
+      }
+
+      return callback(new Error('Not allowed by CORS'));
+    },
     credentials: true,
   })
 );

@@ -38,7 +38,7 @@ export default function Login() {
         <div className="w-full max-w-md">
           <div className="mb-12">
             <div className="flex items-center gap-3 mb-8">
-              <div className="w-10 h-10 bg-gradient-to-br from-blue-600 to-blue-700 rounded-lg flex items-center justify-center">
+              <div className="w-10 h-10 bg-gradient-to-br from-emerald-500 to-emerald-700 rounded-lg flex items-center justify-center shadow-sm">
                 <span className="text-white font-bold">Tz</span>
               </div>
               <span className="font-bold text-2xl text-gray-900">Tazkly</span>
@@ -63,7 +63,7 @@ export default function Login() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@example.com"
-                  className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                  className="w-full pl-10 pr-4 py-3 border border-neutral-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none transition"
                   required
                 />
               </div>
@@ -78,7 +78,7 @@ export default function Login() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                  className="w-full pl-10 pr-4 py-3 border border-neutral-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none transition"
                   required
                 />
               </div>
@@ -87,7 +87,7 @@ export default function Login() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition flex items-center justify-center gap-2"
+              className="w-full bg-emerald-600 text-white py-3 rounded-lg font-semibold hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 shadow-sm hover:shadow-md"
             >
               {loading && <Loader size={18} className="animate-spin" />}
               {loading ? 'Signing in...' : 'Sign In'}
@@ -97,7 +97,7 @@ export default function Login() {
           <div className="mt-8 pt-8 border-t border-gray-200">
             <p className="text-gray-600 text-center text-sm">
               Don't have an account?{' '}
-              <Link to="/signup" className="text-blue-600 font-semibold hover:text-blue-700 transition">
+              <Link to="/signup" className="text-emerald-700 font-semibold hover:text-emerald-800 transition">
                 Create one
               </Link>
             </p>
@@ -106,10 +106,10 @@ export default function Login() {
       </div>
 
       {/* Right Side - Visual */}
-      <div className="hidden lg:flex w-1/2 bg-gradient-to-br from-blue-50 via-blue-50 to-indigo-100 flex-col items-center justify-center px-12 relative overflow-hidden">
-        <div className="absolute inset-0 opacity-10">
-          <div className="absolute top-10 right-10 w-72 h-72 bg-blue-400 rounded-full blur-3xl"></div>
-          <div className="absolute bottom-0 left-10 w-96 h-96 bg-indigo-400 rounded-full blur-3xl"></div>
+      <div className="hidden lg:flex w-1/2 bg-gradient-to-br from-neutral-50 via-white to-emerald-100 flex-col items-center justify-center px-12 relative overflow-hidden">
+        <div className="absolute inset-0 opacity-20">
+          <div className="absolute top-10 right-10 w-72 h-72 bg-emerald-400 rounded-full blur-3xl"></div>
+          <div className="absolute bottom-0 left-10 w-96 h-96 bg-emerald-300 rounded-full blur-3xl"></div>
         </div>
         
         <div className="relative z-10 text-center">
@@ -125,7 +125,7 @@ export default function Login() {
               { title: 'Progress Tracking', desc: 'Monitor project status' },
             ].map((item, i) => (
               <div key={i} className="flex items-start gap-4">
-                <div className="w-8 h-8 bg-blue-600 rounded-full flex items-center justify-center flex-shrink-0 mt-1">
+                <div className="w-8 h-8 bg-emerald-600 rounded-full flex items-center justify-center flex-shrink-0 mt-1 shadow-sm">
                   <ArrowRight size={16} className="text-white" />
                 </div>
                 <div className="text-left">

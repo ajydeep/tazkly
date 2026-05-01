@@ -1,4 +1,6 @@
 import { prisma } from '../db.js';
+const MIN_DUE_YEAR = 2000;
+const MAX_DUE_YEAR = 2100;
 
 export const createTask = async (req, res) => {
   try {
@@ -44,11 +46,25 @@ export const createTask = async (req, res) => {
       }
     }
 
+    let parsedDueDate = null;
+    if (dueDate) {
+      parsedDueDate = new Date(dueDate);
+      if (Number.isNaN(parsedDueDate.getTime())) {
+        return res.status(400).json({ error: 'Invalid due date' });
+      }
+      const dueYear = parsedDueDate.getUTCFullYear();
+      if (dueYear < MIN_DUE_YEAR || dueYear > MAX_DUE_YEAR) {
+        return res
+          .status(400)
+          .json({ error: `Due date year must be between ${MIN_DUE_YEAR} and ${MAX_DUE_YEAR}` });
+      }
+    }
+
     const task = await prisma.task.create({
       data: {
         title,
         description: description || null,
-        dueDate: dueDate ? new Date(dueDate) : null,
+        dueDate: parsedDueDate,
         priority: priority || 'medium',
         projectId,
         assignedTo: assignedTo || null,
@@ -154,6 +170,10 @@ export const updateTask = async (req, res) => {
 
     const projectMember = task.project.members[0];
 
+    if (!projectMember) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+
     // Check authorization: admin can update any task, member can only update assigned tasks
     if (projectMember.role !== 'admin' && task.assignedTo !== userId) {
       return res.status(403).json({ error: 'Access denied' });
@@ -184,12 +204,28 @@ export const updateTask = async (req, res) => {
       }
     }
 
+    let parsedDueDate;
+    if (dueDate !== undefined) {
+      parsedDueDate = dueDate ? new Date(dueDate) : null;
+      if (dueDate && Number.isNaN(parsedDueDate.getTime())) {
+        return res.status(400).json({ error: 'Invalid due date' });
+      }
+      if (dueDate && parsedDueDate) {
+        const dueYear = parsedDueDate.getUTCFullYear();
+        if (dueYear < MIN_DUE_YEAR || dueYear > MAX_DUE_YEAR) {
+          return res.status(400).json({
+            error: `Due date year must be between ${MIN_DUE_YEAR} and ${MAX_DUE_YEAR}`,
+          });
+        }
+      }
+    }
+
     const updatedTask = await prisma.task.update({
       where: { id: taskId },
       data: {
         ...(title && { title }),
         ...(description !== undefined && { description }),
-        ...(dueDate !== undefined && { dueDate: dueDate ? new Date(dueDate) : null }),
+        ...(dueDate !== undefined && { dueDate: parsedDueDate }),
         ...(priority && { priority }),
         ...(status && { status }),
         ...(assignedTo !== undefined && { assignedTo }),
@@ -239,6 +275,10 @@ export const deleteTask = async (req, res) => {
     }
 
     const projectMember = task.project.members[0];
+
+    if (!projectMember) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
 
     // Only admins can delete
     if (projectMember.role !== 'admin') {

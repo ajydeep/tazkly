@@ -22,6 +22,7 @@ api.interceptors.request.use((config) => {
 export const authAPI = {
   signup: (data) => api.post('/auth/signup', data),
   login: (data) => api.post('/auth/login', data),
+  me: () => api.get('/auth/me'),
 };
 
 // Project endpoints
@@ -31,6 +32,8 @@ export const projectAPI = {
   getProjectDetails: (projectId) => api.get(`/projects/${projectId}`),
   addMember: (projectId, data) => api.post(`/projects/${projectId}/members`, data),
   removeMember: (projectId, userId) => api.delete(`/projects/${projectId}/members/${userId}`),
+  searchEligibleUsers: (projectId, q) =>
+    api.get(`/projects/${projectId}/eligible-users`, { params: { q } }),
 };
 
 // Task endpoints

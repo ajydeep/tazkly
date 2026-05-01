@@ -7,7 +7,8 @@
 }
 
 body {
-  @apply bg-gray-50 text-gray-900;
+  @apply bg-neutral-50 text-neutral-900 antialiased;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
 }
 
 button {
@@ -16,4 +17,35 @@ button {
 
 a {
   @apply no-underline;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  @apply bg-neutral-200 rounded-full;
+}
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-neutral-300;
+}
+
+@layer components {
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 bg-emerald-600 text-white px-5 py-2.5 rounded-lg font-medium shadow-sm hover:bg-emerald-700 hover:shadow-md active:scale-[0.98] transition-all;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 bg-white border border-neutral-200 text-neutral-900 px-5 py-2.5 rounded-lg font-medium hover:border-neutral-300 hover:bg-neutral-50 active:scale-[0.98] transition-all;
+  }
+  .card-hover {
+    @apply transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md;
+  }
+}
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-up {
+  animation: fadeUp 0.25s ease-out both;
 }

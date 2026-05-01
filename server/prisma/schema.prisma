@@ -23,6 +23,7 @@ model User {
   tasksCreated    Task[]          @relation("createdByUser")
   tasksAssigned   Task[]          @relation("assignedToUser")
   projectMembers  ProjectMember[] @relation("projectMemberUser")
+  projectInvites  ProjectInvite[] @relation("projectInviteUser")
 
   @@index([email])
 }
@@ -38,8 +39,26 @@ model Project {
   creator User            @relation("projectCreator", fields: [createdBy], references: [id], onDelete: Cascade)
   members ProjectMember[]
   tasks   Task[]
+  invites ProjectInvite[]
 
   @@index([createdBy])
+}
+
+model ProjectInvite {
+  id        String   @id @default(cuid())
+  email     String
+  projectId String
+  role      String   @default("member") // "admin" or "member"
+  invitedBy String?  // User ID (admin who invited)
+  createdAt DateTime @default(now())
+
+  // Relations
+  project     Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  invitedByUser User? @relation("projectInviteUser", fields: [invitedBy], references: [id], onDelete: SetNull)
+
+  @@unique([email, projectId])
+  @@index([email])
+  @@index([projectId])
 }
 
 model ProjectMember {

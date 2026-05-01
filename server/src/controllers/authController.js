@@ -4,13 +4,14 @@ import { generateToken, hashPassword, comparePasswords, validateEmail, validateP
 export const signup = async (req, res) => {
   try {
     const { name, email, password, confirmPassword } = req.body;
+    const normalizedEmail = email?.trim().toLowerCase();
 
     // Validation
-    if (!name || !email || !password || !confirmPassword) {
+    if (!name || !normalizedEmail || !password || !confirmPassword) {
       return res.status(400).json({ error: 'All fields are required' });
     }
 
-    if (!validateEmail(email)) {
+    if (!validateEmail(normalizedEmail)) {
       return res.status(400).json({ error: 'Invalid email format' });
     }
 
@@ -23,8 +24,13 @@ export const signup = async (req, res) => {
     }
 
     // Check if user exists
-    const existingUser = await prisma.user.findUnique({
-      where: { email },
+    const existingUser = await prisma.user.findFirst({
+      where: {
+        email: {
+          equals: normalizedEmail,
+          mode: 'insensitive',
+        },
+      },
     });
 
     if (existingUser) {
@@ -36,10 +42,40 @@ export const signup = async (req, res) => {
     const user = await prisma.user.create({
       data: {
         name,
-        email,
+        email: normalizedEmail,
         password: hashedPassword,
       },
     });
+
+    // Auto-join projects where this email was invited before signup.
+    const pendingInvites = await prisma.projectInvite.findMany({
+      where: {
+        email: {
+          equals: normalizedEmail,
+          mode: 'insensitive',
+        },
+      },
+    });
+
+    if (pendingInvites.length > 0) {
+      await prisma.projectMember.createMany({
+        data: pendingInvites.map((invite) => ({
+          userId: user.id,
+          projectId: invite.projectId,
+          role: invite.role,
+        })),
+        skipDuplicates: true,
+      });
+
+      await prisma.projectInvite.deleteMany({
+        where: {
+          email: {
+            equals: normalizedEmail,
+            mode: 'insensitive',
+          },
+        },
+      });
+    }
 
     // Generate token
     const token = generateToken(user.id);
@@ -62,15 +98,21 @@ export const signup = async (req, res) => {
 export const login = async (req, res) => {
   try {
     const { email, password } = req.body;
+    const normalizedEmail = email?.trim().toLowerCase();
 
     // Validation
-    if (!email || !password) {
+    if (!normalizedEmail || !password) {
       return res.status(400).json({ error: 'Email and password are required' });
     }
 
     // Find user
-    const user = await prisma.user.findUnique({
-      where: { email },
+    const user = await prisma.user.findFirst({
+      where: {
+        email: {
+          equals: normalizedEmail,
+          mode: 'insensitive',
+        },
+      },
     });
 
     if (!user) {
@@ -99,5 +141,27 @@ export const login = async (req, res) => {
   } catch (err) {
     console.error('Login error:', err);
     res.status(500).json({ error: 'Login failed' });
+  }
+};
+
+export const getCurrentUser = async (req, res) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.id },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+      },
+    });
+
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    res.json({ user });
+  } catch (err) {
+    console.error('Get current user error:', err);
+    res.status(500).json({ error: 'Failed to fetch user' });
   }
 };

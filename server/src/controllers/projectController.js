@@ -82,8 +82,9 @@ export const addProjectMember = async (req, res) => {
     const { projectId } = req.params;
     const { email, role } = req.body;
     const userId = req.user.id;
+    const normalizedEmail = email?.trim().toLowerCase();
 
-    if (!email || !role) {
+    if (!normalizedEmail || !role) {
       return res.status(400).json({ error: 'Email and role are required' });
     }
 
@@ -105,13 +106,55 @@ export const addProjectMember = async (req, res) => {
       return res.status(403).json({ error: 'Only admins can add members' });
     }
 
-    // Find user by email
-    const user = await prisma.user.findUnique({
-      where: { email },
+    let user = await prisma.user.findFirst({
+      where: {
+        email: {
+          equals: normalizedEmail,
+          mode: 'insensitive',
+        },
+      },
     });
 
     if (!user) {
-      return res.status(404).json({ error: 'User not found' });
+      const fallbackUsers = await prisma.user.findMany({
+        select: { id: true, name: true, email: true },
+      });
+      user = fallbackUsers.find(
+        (candidate) => candidate.email.trim().toLowerCase() === normalizedEmail
+      );
+    }
+
+    if (!user) {
+      console.log('[addProjectMember] No user found for email:', normalizedEmail);
+    }
+
+    if (!user) {
+      const invite = await prisma.projectInvite.upsert({
+        where: {
+          email_projectId: {
+            email: normalizedEmail,
+            projectId,
+          },
+        },
+        update: {
+          role,
+          invitedBy: userId,
+        },
+        create: {
+          email: normalizedEmail,
+          projectId,
+          role,
+          invitedBy: userId,
+        },
+      });
+
+      return res.status(201).json({
+        message: `Invite saved. When this email signs up, they will be added to this project as ${
+          role === 'admin' ? 'Admin' : 'Member'
+        }.`,
+        invited: true,
+        invite,
+      });
     }
 
     // Check if already a member
@@ -134,6 +177,16 @@ export const addProjectMember = async (req, res) => {
         userId: user.id,
         projectId,
         role,
+      },
+    });
+
+    await prisma.projectInvite.deleteMany({
+      where: {
+        email: {
+          equals: user.email,
+          mode: 'insensitive',
+        },
+        projectId,
       },
     });
 
@@ -206,6 +259,59 @@ export const removeProjectMember = async (req, res) => {
   }
 };
 
+export const searchEligibleUsers = async (req, res) => {
+  try {
+    const { projectId } = req.params;
+    const { q } = req.query;
+    const userId = req.user.id;
+
+    const requesterMember = await prisma.projectMember.findUnique({
+      where: {
+        userId_projectId: {
+          userId,
+          projectId,
+        },
+      },
+    });
+
+    if (!requesterMember || requesterMember.role !== 'admin') {
+      return res.status(403).json({ error: 'Only admins can search users' });
+    }
+
+    const existingMembers = await prisma.projectMember.findMany({
+      where: { projectId },
+      select: { userId: true },
+    });
+    const memberIds = existingMembers.map((m) => m.userId);
+
+    const term = (q || '').trim();
+
+    const users = await prisma.user.findMany({
+      where: {
+        id: { notIn: memberIds.length > 0 ? memberIds : undefined },
+        ...(term && {
+          OR: [
+            { email: { contains: term, mode: 'insensitive' } },
+            { name: { contains: term, mode: 'insensitive' } },
+          ],
+        }),
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+      },
+      orderBy: { name: 'asc' },
+      take: 10,
+    });
+
+    res.json({ users });
+  } catch (err) {
+    console.error('Search eligible users error:', err);
+    res.status(500).json({ error: 'Failed to search users' });
+  }
+};
+
 export const getProjectDetails = async (req, res) => {
   try {
     const { projectId } = req.params;
@@ -239,6 +345,13 @@ export const getProjectDetails = async (req, res) => {
             },
           },
         },
+        invites: member.role === 'admin'
+          ? {
+              orderBy: {
+                createdAt: 'desc',
+              },
+            }
+          : false,
       },
     });
 

@@ -7,28 +7,28 @@ export default function Navbar() {
   const { user, logout } = useAuthStore();
 
   return (
-    <nav className="bg-white border-b border-gray-200 sticky top-0 z-40">
+    <nav className="bg-white/80 backdrop-blur border-b border-neutral-200 sticky top-0 z-40">
       <div className="w-full px-6 h-16 flex items-center justify-between">
         <div className="flex items-center gap-12">
-          <Link to="/" className="flex items-center gap-3">
-            <div className="w-8 h-8 bg-gradient-to-br from-blue-600 to-blue-700 rounded-lg flex items-center justify-center">
+          <Link to="/" className="flex items-center gap-3 group">
+            <div className="w-8 h-8 bg-gradient-to-br from-emerald-500 to-emerald-700 rounded-lg flex items-center justify-center shadow-sm group-hover:shadow-md transition">
               <span className="text-white font-bold text-sm">Tz</span>
             </div>
-            <span className="font-semibold text-gray-900 text-lg">Tazkly</span>
+            <span className="font-semibold text-neutral-900 text-lg group-hover:text-emerald-700 transition">Tazkly</span>
           </Link>
-          
+
           {user && (
             <div className="flex items-center gap-8 text-sm">
               <Link
                 to="/"
-                className="text-gray-600 hover:text-gray-900 transition flex items-center gap-2"
+                className="text-neutral-600 hover:text-neutral-900 transition flex items-center gap-2"
               >
                 <Home size={16} />
                 Home
               </Link>
               <Link
                 to="/projects"
-                className="text-gray-600 hover:text-gray-900 transition font-medium"
+                className="text-neutral-600 hover:text-neutral-900 transition font-medium"
               >
                 Projects
               </Link>

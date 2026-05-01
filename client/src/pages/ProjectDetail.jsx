@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { DragDropContext, Droppable, Draggable } from 'react-beautiful-dnd';
-import { Plus, Loader, Trash2, Users, ArrowLeft, BarChart3 } from 'lucide-react';
+import { Plus, Loader, Trash2, Users, ArrowLeft, X } from 'lucide-react';
 import { projectAPI, taskAPI, dashboardAPI } from '../services/api';
 import { useAuthStore } from '../store';
 
@@ -11,11 +11,13 @@ const statusLabels = {
   in_progress: 'In Progress',
   done: 'Done',
 };
+const MIN_DUE_DATE = '2000-01-01';
+const MAX_DUE_DATE = '2100-12-31';
 
 const priorityColors = {
-  high: 'bg-red-100 text-red-800',
-  medium: 'bg-yellow-100 text-yellow-800',
-  low: 'bg-green-100 text-green-800',
+  high: 'bg-neutral-200 text-neutral-900',
+  medium: 'bg-emerald-100 text-emerald-800',
+  low: 'bg-neutral-100 text-neutral-700',
 };
 
 export default function ProjectDetail() {
@@ -28,15 +30,50 @@ export default function ProjectDetail() {
   const [loading, setLoading] = useState(true);
   const [showAddTask, setShowAddTask] = useState(false);
   const [showMembers, setShowMembers] = useState(false);
-  const [newTask, setNewTask] = useState({ title: '', priority: 'medium' });
+  const [newTask, setNewTask] = useState({
+    title: '',
+    description: '',
+    dueDate: '',
+    priority: 'medium',
+    assignedTo: '',
+  });
   const [newMemberEmail, setNewMemberEmail] = useState('');
   const [memberRole, setMemberRole] = useState('member');
   const [error, setError] = useState('');
+  const [memberMessage, setMemberMessage] = useState('');
   const [isAdmin, setIsAdmin] = useState(false);
+  const [memberSuggestions, setMemberSuggestions] = useState([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
 
   useEffect(() => {
     fetchProjectData();
   }, [projectId]);
+
+  useEffect(() => {
+    if (!showMembers || !isAdmin) {
+      setMemberSuggestions([]);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingSuggestions(true);
+    const timer = setTimeout(async () => {
+      try {
+        const response = await projectAPI.searchEligibleUsers(projectId, newMemberEmail);
+        if (!cancelled) setMemberSuggestions(response.data.users || []);
+      } catch (err) {
+        if (!cancelled) setMemberSuggestions([]);
+      } finally {
+        if (!cancelled) setLoadingSuggestions(false);
+      }
+    }, 200);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [newMemberEmail, showMembers, isAdmin, projectId]);
 
   const fetchProjectData = async () => {
     setLoading(true);
@@ -51,7 +88,7 @@ export default function ProjectDetail() {
       setTasks(tasksRes.data.tasks);
       setStats(statsRes.data.stats);
 
-      const userMember = projectRes.data.project.members.find((m) => m.user.id === user.id);
+      const userMember = projectRes.data.project.members.find((m) => m.user.id === user?.id);
       setIsAdmin(userMember?.role === 'admin');
     } catch (err) {
       setError('Failed to fetch project data');
@@ -67,11 +104,15 @@ export default function ProjectDetail() {
     try {
       const response = await taskAPI.createTask({
         ...newTask,
+        assignedTo: newTask.assignedTo || undefined,
+        dueDate: newTask.dueDate || undefined,
         projectId,
       });
       setTasks([...tasks, response.data.task]);
-      setNewTask({ title: '', priority: 'medium' });
+      setNewTask({ title: '', description: '', dueDate: '', priority: 'medium', assignedTo: '' });
       setShowAddTask(false);
+      setError('');
+      await fetchProjectData();
     } catch (err) {
       setError(err.response?.data?.error || 'Failed to create task');
     }
@@ -82,16 +123,17 @@ export default function ProjectDetail() {
     try {
       await taskAPI.deleteTask(taskId);
       setTasks(tasks.filter((t) => t.id !== taskId));
+      await fetchProjectData();
     } catch (err) {
       setError('Failed to delete task');
     }
   };
 
   const handleDragEnd = async (result) => {
-    const { source, destination, draggableId } = result;
+    const { destination, draggableId } = result;
     if (!destination) return;
 
-    const newStatus = statuses[destination.droppableId];
+    const newStatus = destination.droppableId;
     const task = tasks.find((t) => t.id === draggableId);
 
     if (task.status === newStatus) return;
@@ -101,23 +143,39 @@ export default function ProjectDetail() {
       setTasks(
         tasks.map((t) => (t.id === draggableId ? { ...t, status: newStatus } : t))
       );
+      await fetchProjectData();
     } catch (err) {
-      setError('Failed to update task');
+      setError(err.response?.data?.error || 'Failed to update task');
+    }
+  };
+
+  const handleTaskFieldUpdate = async (taskId, updates) => {
+    try {
+      const response = await taskAPI.updateTask(taskId, updates);
+      setTasks((prevTasks) =>
+        prevTasks.map((task) => (task.id === taskId ? response.data.task : task))
+      );
+      await fetchProjectData();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Failed to update task');
     }
   };
 
   const handleAddMember = async (e) => {
     e.preventDefault();
     try {
-      await projectAPI.addMember(projectId, {
+      const response = await projectAPI.addMember(projectId, {
         email: newMemberEmail,
         role: memberRole,
       });
+      setMemberMessage(response.data.message || 'Member action completed.');
+      setError('');
       setNewMemberEmail('');
       setMemberRole('member');
       await fetchProjectData();
     } catch (err) {
       setError(err.response?.data?.error || 'Failed to add member');
+      setMemberMessage('');
     }
   };
 
@@ -135,7 +193,7 @@ export default function ProjectDetail() {
     return (
       <div className="flex items-center justify-center h-screen">
         <div className="text-center">
-          <Loader size={40} className="animate-spin text-blue-600 mx-auto mb-4" />
+          <Loader size={40} className="animate-spin text-emerald-600 mx-auto mb-4" />
           <p className="text-gray-600">Loading project...</p>
         </div>
       </div>
@@ -149,7 +207,7 @@ export default function ProjectDetail() {
           <p className="text-gray-600 mb-4">Project not found</p>
           <button
             onClick={() => navigate('/projects')}
-            className="text-blue-600 hover:text-blue-700 font-semibold"
+            className="text-emerald-700 hover:text-emerald-800 font-semibold"
           >
             Back to Projects
           </button>
@@ -165,7 +223,7 @@ export default function ProjectDetail() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-neutral-50">
       {/* Header */}
       <div className="bg-white border-b border-gray-200 sticky top-16 z-30">
         <div className="w-full px-6 py-6">
@@ -207,19 +265,19 @@ export default function ProjectDetail() {
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
               <div className="bg-white rounded-lg border border-gray-200 p-6 hover:shadow-md transition">
                 <p className="text-gray-600 text-sm font-medium mb-2">Total Tasks</p>
-                <p className="text-3xl font-bold text-blue-600">{stats.totalTasks}</p>
+              <p className="text-3xl font-bold text-emerald-700">{stats.totalTasks}</p>
               </div>
               <div className="bg-white rounded-lg border border-gray-200 p-6 hover:shadow-md transition">
                 <p className="text-gray-600 text-sm font-medium mb-2">Completed</p>
-                <p className="text-3xl font-bold text-green-600">{stats.completedTasks}</p>
+                <p className="text-3xl font-bold text-neutral-900">{stats.completedTasks}</p>
               </div>
               <div className="bg-white rounded-lg border border-gray-200 p-6 hover:shadow-md transition">
                 <p className="text-gray-600 text-sm font-medium mb-2">In Progress</p>
-                <p className="text-3xl font-bold text-yellow-600">{stats.inProgressTasks}</p>
+                <p className="text-3xl font-bold text-emerald-600">{stats.inProgressTasks}</p>
               </div>
               <div className="bg-white rounded-lg border border-gray-200 p-6 hover:shadow-md transition">
                 <p className="text-gray-600 text-sm font-medium mb-2">Overdue</p>
-                <p className="text-3xl font-bold text-red-600">{stats.overdueTasks}</p>
+                <p className="text-3xl font-bold text-neutral-900">{stats.overdueTasks}</p>
               </div>
             </div>
           )}
@@ -228,7 +286,17 @@ export default function ProjectDetail() {
           {showMembers && (
             <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
               <div className="bg-white rounded-lg shadow-lg max-w-md w-full p-6 max-h-96 overflow-y-auto">
-                <h2 className="text-2xl font-bold mb-6">Project Members</h2>
+                <div className="flex items-center justify-between mb-6">
+                  <h2 className="text-2xl font-bold">Project Members</h2>
+                  <button
+                    onClick={() => setShowMembers(false)}
+                    className="p-2 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition"
+                    title="Close members modal"
+                    aria-label="Close members modal"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
 
                 <div className="mb-6">
                   <h3 className="font-semibold mb-3 text-sm text-gray-600">TEAM ({project.members.length})</h3>
@@ -239,7 +307,7 @@ export default function ProjectDetail() {
                           <p className="font-medium text-gray-900">{member.user.name}</p>
                           <p className="text-xs text-gray-600">{member.user.email}</p>
                           <span className={`text-xs font-semibold px-2 py-1 rounded inline-block mt-2 ${
-                            member.role === 'admin' ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-800'
+                            member.role === 'admin' ? 'bg-emerald-100 text-emerald-800' : 'bg-neutral-100 text-neutral-800'
                           }`}>
                             {member.role === 'admin' ? 'Admin' : 'Member'}
                           </span>
@@ -257,29 +325,104 @@ export default function ProjectDetail() {
                   </div>
                 </div>
 
+                {isAdmin && Array.isArray(project.invites) && project.invites.length > 0 && (
+                  <div className="mb-6">
+                    <h3 className="font-semibold mb-3 text-sm text-gray-600">
+                      PENDING INVITES ({project.invites.length})
+                    </h3>
+                    <div className="space-y-2">
+                      {project.invites.map((invite) => (
+                        <div
+                          key={invite.id}
+                          className="p-3 bg-emerald-50 border border-emerald-100 rounded-lg"
+                        >
+                          <p className="font-medium text-gray-900">{invite.email}</p>
+                          <p className="text-xs text-gray-600 mt-1">
+                            Role: {invite.role === 'admin' ? 'Admin' : 'Member'}
+                          </p>
+                          <p className="text-xs text-gray-500 mt-1">
+                            Invited on{' '}
+                            {new Date(invite.createdAt).toLocaleString(undefined, {
+                              dateStyle: 'medium',
+                              timeStyle: 'short',
+                            })}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {isAdmin && (
                   <>
                     <div className="border-t border-gray-200 pt-6">
                       <h3 className="font-semibold mb-3 text-sm text-gray-600">ADD MEMBER</h3>
+                      <p className="text-xs text-gray-500 mb-3">
+                        Enter any email. If account exists, member is added now; otherwise an invite is saved
+                        and user is auto-added after signup with same email.
+                      </p>
+                      {memberMessage && (
+                        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-3 py-2 rounded-lg text-xs animate-fade-up">
+                          {memberMessage}
+                        </div>
+                      )}
                       <form onSubmit={handleAddMember} className="space-y-3">
-                        <input
-                          type="email"
-                          value={newMemberEmail}
-                          onChange={(e) => setNewMemberEmail(e.target.value)}
-                          placeholder="Email address"
-                          className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm"
-                        />
+                        <div className="relative">
+                          <input
+                            type="text"
+                            value={newMemberEmail}
+                            onChange={(e) => {
+                              setNewMemberEmail(e.target.value);
+                              setShowSuggestions(true);
+                            }}
+                            onFocus={() => setShowSuggestions(true)}
+                            onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
+                            placeholder="Type a name or email"
+                            autoComplete="off"
+                            className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-sm"
+                          />
+                          {showSuggestions && (
+                            <div className="absolute z-50 left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-md max-h-60 overflow-y-auto">
+                              {loadingSuggestions && (
+                                <div className="px-3 py-2 text-xs text-gray-500">Searching...</div>
+                              )}
+                              {!loadingSuggestions && memberSuggestions.length === 0 && (
+                                <div className="px-3 py-2 text-xs text-gray-500">
+                                  No matching users. Press Add Member to send invite.
+                                </div>
+                              )}
+                              {!loadingSuggestions &&
+                                memberSuggestions.map((suggestion) => (
+                                  <button
+                                    key={suggestion.id}
+                                    type="button"
+                                    onMouseDown={(event) => event.preventDefault()}
+                                    onClick={() => {
+                                      setNewMemberEmail(suggestion.email);
+                                      setShowSuggestions(false);
+                                    }}
+                                    className="w-full text-left px-3 py-2 hover:bg-emerald-50 transition"
+                                  >
+                                    <p className="text-sm font-medium text-gray-900">
+                                      {suggestion.name}
+                                    </p>
+                                    <p className="text-xs text-gray-500">{suggestion.email}</p>
+                                  </button>
+                                ))}
+                            </div>
+                          )}
+                        </div>
                         <select
                           value={memberRole}
                           onChange={(e) => setMemberRole(e.target.value)}
-                          className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                          className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-sm"
                         >
                           <option value="member">Member</option>
                           <option value="admin">Admin</option>
                         </select>
                         <button
                           type="submit"
-                          className="w-full bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 transition font-medium text-sm"
+                          className="w-full bg-emerald-600 text-white py-3 rounded-lg hover:bg-emerald-700 active:scale-[0.98] transition-all font-medium text-sm shadow-sm"
                         >
                           Add Member
                         </button>
@@ -303,7 +446,7 @@ export default function ProjectDetail() {
             <div className="mb-8">
               <button
                 onClick={() => setShowAddTask(true)}
-                className="bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 transition flex items-center gap-2 font-medium"
+                className="bg-emerald-600 text-white px-6 py-3 rounded-lg hover:bg-emerald-700 active:scale-[0.98] shadow-sm hover:shadow-md transition-all flex items-center gap-2 font-medium"
               >
                 <Plus size={20} />
                 Add Task
@@ -320,21 +463,49 @@ export default function ProjectDetail() {
                   value={newTask.title}
                   onChange={(e) => setNewTask({ ...newTask, title: e.target.value })}
                   placeholder="Task title"
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none"
+                />
+                <textarea
+                  value={newTask.description}
+                  onChange={(e) => setNewTask({ ...newTask, description: e.target.value })}
+                  placeholder="Task description"
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none"
+                  rows={3}
+                />
+                <input
+                  type="date"
+                  value={newTask.dueDate}
+                  onChange={(e) => setNewTask({ ...newTask, dueDate: e.target.value })}
+                  min={MIN_DUE_DATE}
+                  max={MAX_DUE_DATE}
+                  title="Task due date (allowed year range: 2000 to 2100)"
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none"
                 />
                 <select
                   value={newTask.priority}
                   onChange={(e) => setNewTask({ ...newTask, priority: e.target.value })}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none"
                 >
-                  <option value="low">🟢 Low Priority</option>
-                  <option value="medium">🟡 Medium Priority</option>
-                  <option value="high">🔴 High Priority</option>
+                  <option value="low">Low Priority</option>
+                  <option value="medium">Medium Priority</option>
+                  <option value="high">High Priority</option>
+                </select>
+                <select
+                  value={newTask.assignedTo}
+                  onChange={(e) => setNewTask({ ...newTask, assignedTo: e.target.value })}
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none"
+                >
+                  <option value="">Unassigned</option>
+                  {project.members.map((member) => (
+                    <option key={member.user.id} value={member.user.id}>
+                      {member.user.name} ({member.role})
+                    </option>
+                  ))}
                 </select>
                 <div className="flex gap-3">
                   <button
                     type="submit"
-                    className="flex-1 bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 transition font-medium"
+                    className="flex-1 bg-emerald-600 text-white py-3 rounded-lg hover:bg-emerald-700 active:scale-[0.98] transition-all font-medium shadow-sm"
                   >
                     Create Task
                   </button>
@@ -360,9 +531,7 @@ export default function ProjectDetail() {
                       ref={provided.innerRef}
                       {...provided.droppableProps}
                       className={`bg-white rounded-lg border-2 ${
-                        snapshot.isDraggingOver
-                          ? 'border-blue-400 bg-blue-50'
-                          : 'border-gray-200'
+                        snapshot.isDraggingOver ? 'border-emerald-400 bg-emerald-50' : 'border-neutral-200'
                       } p-6 min-h-96 transition`}
                     >
                       <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center justify-between">
@@ -398,11 +567,54 @@ export default function ProjectDetail() {
                                         {task.priority}
                                       </span>
                                       {task.dueDate && (
-                                        <span className="text-xs text-gray-600 bg-gray-100 px-2 py-1 rounded">
+                                        <span
+                                          className="text-xs text-gray-600 bg-gray-100 px-2 py-1 rounded"
+                                          title={`Due on ${new Date(task.dueDate).toLocaleString(undefined, {
+                                            dateStyle: 'full',
+                                          })}`}
+                                        >
                                           {new Date(task.dueDate).toLocaleDateString()}
                                         </span>
                                       )}
+                                      {task.assignedUser && (
+                                        <span className="text-xs text-gray-600 bg-gray-100 px-2 py-1 rounded">
+                                          {task.assignedUser.name}
+                                        </span>
+                                      )}
                                     </div>
+                                    {(isAdmin || task.assignedTo === user?.id) && (
+                                      <div className="mt-3 grid grid-cols-2 gap-2">
+                                        <select
+                                          value={task.status}
+                                          onChange={(e) =>
+                                            handleTaskFieldUpdate(task.id, { status: e.target.value })
+                                          }
+                                          className="text-xs px-2 py-1 border border-gray-300 rounded-md bg-white"
+                                        >
+                                          <option value="todo">To Do</option>
+                                          <option value="in_progress">In Progress</option>
+                                          <option value="done">Done</option>
+                                        </select>
+                                        {isAdmin && (
+                                          <select
+                                            value={task.assignedTo || ''}
+                                            onChange={(e) =>
+                                              handleTaskFieldUpdate(task.id, {
+                                                assignedTo: e.target.value || null,
+                                              })
+                                            }
+                                            className="text-xs px-2 py-1 border border-gray-300 rounded-md bg-white"
+                                          >
+                                            <option value="">Unassigned</option>
+                                            {project.members.map((member) => (
+                                              <option key={member.user.id} value={member.user.id}>
+                                                {member.user.name}
+                                              </option>
+                                            ))}
+                                          </select>
+                                        )}
+                                      </div>
+                                    )}
                                   </div>
                                   {isAdmin && (
                                     <button
